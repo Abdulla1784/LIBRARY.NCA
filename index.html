@@ -1,0 +1,781 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مكتبات معاهد القاهرة الجديدة للعلوم والفنون</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            margin: 0;
+            padding: 0;
+            background: #f1f5f9;
+            direction: rtl;
+            cursor: pointer; /* Changed cursor style */
+        }
+        .container {
+            display: flex;
+            min-height: 100vh;
+        }
+        .sidebar {
+            width: 250px;
+            background: linear-gradient(135deg, #2c3e50, #3498db);
+            color: white;
+            padding: 20px;
+            position: fixed;
+            height: 100%;
+            overflow-y: auto;
+            box-shadow: 2px 0 5px rgba(0, 0, 0, 0.1);
+        }
+        .sidebar-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .sidebar-header img {
+            width: 80px;
+            margin-bottom: 10px;
+        }
+        .sidebar-header h2 {
+            font-size: 1.5em;
+            margin: 0;
+        }
+        .sidebar-nav ul {
+            list-style: none;
+            padding: 0;
+        }
+        .sidebar-nav ul li {
+            margin: 10px 0;
+        }
+        .sidebar-nav ul li a {
+            color: white;
+            text-decoration: none;
+            display: block;
+            padding: 10px;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+        .sidebar-nav ul li a:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .main-content {
+            margin-right: 270px;
+            padding: 20px;
+            width: calc(100% - 270px);
+        }
+        .section {
+            display: none;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+        .section.active {
+            display: block;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(135deg, #2c3e50, #3498db);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 1.8em;
+        }
+        .notification-area {
+            position: relative;
+            display: none;
+        }
+        .notification-bell {
+            font-size: 1.5em;
+            cursor: pointer;
+        }
+        .notification-bell.bell-pulse {
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        .notification-dropdown {
+            position: absolute;
+            top: 40px;
+            left: 0;
+            background: white;
+            color: black;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            width: 200px;
+            max-height: 300px;
+            overflow-y: auto;
+            display: none;
+        }
+        .notification-dropdown.hidden {
+            display: none;
+        }
+        .notification-item {
+            padding: 10px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .notification-item:last-child {
+            border-bottom: none;
+        }
+        .dashboard-stats {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #4a5568, #2d3748);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            width: 22%;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .stat-card h3 {
+            margin: 0;
+            font-size: 1.2em;
+        }
+        .stat-card p {
+            font-size: 2em;
+            margin: 10px 0 0;
+        }
+        .form-container {
+            background: #f7fafc;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .form-container label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .form-container input,
+        .form-container select {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 15px;
+            border: 1px solid #d1d5db;
+            border-radius: 5px;
+            font-family: 'Cairo', sans-serif;
+        }
+        .form-container button {
+            background: linear-gradient(135deg, #2c3e50, #3498db);
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: 'Cairo', sans-serif;
+        }
+        .form-container button:hover {
+            background: linear-gradient(135deg, #3498db, #2c3e50);
+        }
+        .table-container {
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #d1d5db;
+            padding: 10px;
+            text-align: center;
+        }
+        th {
+            background: linear-gradient(135deg, #4a5568, #2d3748);
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f7fafc;
+        }
+        tr:hover {
+            background: #e5e7eb;
+        }
+        .report-table {
+            overflow: visible;
+        }
+        .report-container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+        .report-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: linear-gradient(135deg, #2c3e50, #3498db);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .report-header img {
+            height: 60px;
+        }
+        .report-title {
+            font-size: 1.8em;
+            font-weight: bold;
+            text-align: center;
+            flex-grow: 1;
+        }
+        .report-date {
+            font-size: 0.9em;
+            text-align: left;
+        }
+        .report-footer {
+            text-align: center;
+            margin-top: 20px;
+            padding: 10px;
+            background: #f1f5f9;
+            font-size: 0.85em;
+            color: #4a5568;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <script>
+        // Redirect to login if not authenticated
+        if (!localStorage.getItem('userRole')) {
+            window.location.href = 'login.html';
+        }
+    </script>
+    <div class="container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <img src="logo.png" alt="شعار المكتبة" onerror="this.src='https://via.placeholder.com/150';">
+                <h2>نظام إدارة المكتبات</h2>
+            </div>
+            <div class="sidebar-nav">
+                <ul>
+                    <li><a href="#" onclick="showSection('dashboard')">لوحة التحكم</a></li>
+                    <li class="admin-employee-only"><a href="#" onclick="showSection('cataloging')">الفهرسة</a></li>
+                    <li><a href="#" onclick="showSection('search')">البحث</a></li>
+                    <li><a href="#" onclick="showSection('reservations')">الحجوزات</a></li>
+                    <li class="admin-employee-only"><a href="#" onclick="showSection('borrowing')">الاستعارة</a></li>
+                    <li class="admin-employee-only"><a href="#" onclick="showSection('beneficiaries')">المستفيدون</a></li>
+                    <li class="admin-employee-only"><a href="#" onclick="showSection('reports')">التقارير</a></li>
+                    <li class="admin-only"><a href="#" onclick="showSection('settings')">الإعدادات</a></li>
+                    <li><a href="#" onclick="logout()">تسجيل الخروج</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="main-content">
+            <div class="header">
+                <h1>مكتبات معاهد القاهرة الجديدة للعلوم والفنون</h1>
+                <div class="notification-area" id="notificationArea">
+                    <span class="notification-bell" id="notificationBell">🔔</span>
+                    <span class="notification-count" id="notificationCount">0</span>
+                    <div class="notification-dropdown hidden" id="notificationDropdown">
+                        <ul id="notificationList"></ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dashboard Section -->
+            <div class="section active" id="dashboard">
+                <h2>لوحة التحكم</h2>
+                <div class="dashboard-stats">
+                    <div class="stat-card">
+                        <h3>إجمالي الكتب</h3>
+                        <p id="totalBooks">0</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>إجمالي المستفيدين</h3>
+                        <p id="totalBeneficiaries">0</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>إجمالي الاستعارات</h3>
+                        <p id="totalBorrowings">0</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>الاستعارات المتأخرة</h3>
+                        <p id="totalOverdues">0</p>
+                    </div>
+                </div>
+                <div class="form-container">
+                    <h3>أهم أخبار المكتبة</h3>
+                    <ul id="whatsNewList"></ul>
+                </div>
+            </div>
+
+            <!-- Cataloging Section -->
+            <div class="section admin-employee-only" id="cataloging">
+                <h2>الفهرسة</h2>
+                <div class="form-container">
+                    <form id="catalogBookForm">
+                        <input type="hidden" id="catalogEditId">
+                        <label for="catalogTitle">عنوان الكتاب</label>
+                        <input type="text" id="catalogTitle" required>
+                        <label for="catalogAuthor">المؤلف</label>
+                        <input type="text" id="catalogAuthor" required>
+                        <label for="catalogCode">كود الكتاب</label>
+                        <input type="text" id="catalogCode" required>
+                        <label for="catalogISBN">الترقيم الدولي (ISBN)</label>
+                        <input type="text" id="catalogISBN">
+                        <label for="catalogEdition">الطبعة</label>
+                        <input type="text" id="catalogEdition">
+                        <label for="catalogPubDate">تاريخ النشر</label>
+                        <input type="date" id="catalogPubDate">
+                        <label for="catalogPublisher">دار النشر</label>
+                        <input type="text" id="catalogPublisher">
+                        <label for="catalogCopies">عدد النسخ</label>
+                        <input type="number" id="catalogCopies" required min="1">
+                        <label for="catalogLibrary">المعهد</label>
+                        <select id="catalogLibrary" required>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <label for="catalogStatus">الحالة</label>
+                        <select id="catalogStatus" required>
+                            <option value="متاح">متاح</option>
+                            <option value="معار">معار</option>
+                            <option value="محجوز">محجوز</option>
+                        </select>
+                        <button type="submit">حفظ</button>
+                    </form>
+                </div>
+                <div class="form-container">
+                    <h3>استيراد من Excel</h3>
+                    <form id="catalogExcelForm">
+                        <label for="catalogExcelLibrary">المعهد</label>
+                        <select id="catalogExcelLibrary" required>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <input type="file" id="catalogExcelImport" accept=".xlsx, .xls">
+                        <button type="button" onclick="importCatalogExcel()">استيراد</button>
+                    </form>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>رقم</th>
+                                <th>عنوان الكتاب</th>
+                                <th>المؤلف</th>
+                                <th>كود الكتاب</th>
+                                <th>الترقيم الدولي</th>
+                                <th>الطبعة</th>
+                                <th>تاريخ النشر</th>
+                                <th>دار النشر</th>
+                                <th>عدد النسخ</th>
+                                <th>المعهد</th>
+                                <th>الحالة</th>
+                                <th>إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="catalogTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Search Section -->
+            <div class="section" id="search">
+                <h2>البحث</h2>
+                <div class="form-container">
+                    <form id="searchForm">
+                        <label for="searchTitle">عنوان الكتاب</label>
+                        <input type="text" id="searchTitle">
+                        <label for="searchAuthor">المؤلف</label>
+                        <input type="text" id="searchAuthor">
+                        <label for="searchCode">كود الكتاب</label>
+                        <input type="text" id="searchCode">
+                        <label for="searchISBN">الترقيم الدولي (ISBN)</label>
+                        <input type="text" id="searchISBN">
+                        <label for="searchEdition">الطبعة</label>
+                        <input type="text" id="searchEdition">
+                        <label for="searchPubDate">تاريخ النشر</label>
+                        <input type="date" id="searchPubDate">
+                        <label for="searchPublisher">دار النشر</label>
+                        <input type="text" id="searchPublisher">
+                        <label for="searchLibrary">المعهد</label>
+                        <select id="searchLibrary">
+                            <option value="">جميع المعاهد</option>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <button type="submit">بحث</button>
+                    </form>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>رقم</th>
+                                <th>عنوان الكتاب</th>
+                                <th>المؤلف</th>
+                                <th>كود الكتاب</th>
+                                <th>الترقيم الدولي</th>
+                                <th>الطبعة</th>
+                                <th>تاريخ النشر</th>
+                                <th>دار النشر</th>
+                                <th>عدد النسخ</th>
+                                <th>المعهد</th>
+                                <th>الحالة</th>
+                            </tr>
+                        </thead>
+                        <tbody id="searchTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Reservations Section -->
+            <div class="section" id="reservations">
+                <h2>الحجوزات</h2>
+                <div class="form-container">
+                    <form id="reservationForm">
+                        <input type="hidden" id="reservationEditId">
+                        <label for="reservationBook">عنوان الكتاب</label>
+                        <input type="text" id="reservationBook" required>
+                        <label for="reservationUser">المستفيد</label>
+                        <input type="text" id="reservationUser" required>
+                        <label for="reservationDate">تاريخ الحجز</label>
+                        <input type="date" id="reservationDate" required>
+                        <label for="reservationLibrary">المعهد</label>
+                        <select id="reservationLibrary" required>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <button type="submit">حفظ</button>
+                    </form>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>رقم</th>
+                                <th>عنوان الكتاب</th>
+                                <th>المستفيد</th>
+                                <th>تاريخ الحجز</th>
+                                <th>المعهد</th>
+                                <th>إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reservationsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Borrowing Section -->
+            <div class="section admin-employee-only" id="borrowing">
+                <h2>الاستعارة</h2>
+                <div class="form-container">
+                    <form id="borrowingForm">
+                        <input type="hidden" id="borrowingEditId">
+                        <label for="borrowingBook">عنوان الكتاب</label>
+                        <input type="text" id="borrowingBook" required>
+                        <label for="borrowingCode">كود الكتاب</label>
+                        <input type="text" id="borrowingCode" required>
+                        <label for="borrowingAuthor">المؤلف</label>
+                        <input type="text" id="borrowingAuthor" required>
+                        <label for="borrowingUser">المستفيد</label>
+                        <input type="text" id="borrowingUser" required>
+                        <label for="borrowingRole">الوظيفة</label>
+                        <select id="borrowingRole" onchange="toggleStudentID()" required>
+                            <option value="student">طالب</option>
+                            <option value="employee">موظف</option>
+                            <option value="faculty">عضو هيئة تدريس</option>
+                            <option value="assistant">معاون هيئة تدريس</option>
+                        </select>
+                        <div id="studentID" class="hidden">
+                            <label for="studentIDInput">رقم الطالب</label>
+                            <input type="text" id="studentIDInput">
+                        </div>
+                        <label for="borrowingDate">تاريخ الاستعارة</label>
+                        <input type="date" id="borrowingDate" required>
+                        <label for="returnDate">تاريخ الإرجاع</label>
+                        <input type="date" id="returnDate" required>
+                        <label for="borrowingLibrary">المعهد</label>
+                        <select id="borrowingLibrary" required>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <button type="submit">حفظ</button>
+                    </form>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>رقم</th>
+                                <th>عنوان الكتاب</th>
+                                <th>كود الكتاب</th>
+                                <th>المؤلف</th>
+                                <th>المستفيد</th>
+                                <th>الوظيفة</th>
+                                <th>رقم الطالب</th>
+                                <th>تاريخ الاستعارة</th>
+                                <th>تاريخ الإرجاع</th>
+                                <th>المعهد</th>
+                                <th>إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="borrowingTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Beneficiaries Section -->
+            <div class="section admin-employee-only" id="beneficiaries">
+                <h2>المستفيدون</h2>
+                <div class="form-container">
+                    <form id="beneficiaryForm">
+                        <input type="hidden" id="beneficiaryEditId">
+                        <label for="beneficiaryName">اسم المستفيد</label>
+                        <input type="text" id="beneficiaryName" required>
+                        <label for="beneficiaryID">رقم المستفيد</label>
+                        <input type="text" id="beneficiaryID" required>
+                        <label for="beneficiaryEmail">البريد الإلكتروني</label>
+                        <input type="email" id="beneficiaryEmail" required>
+                        <label for="beneficiaryLibrary">المعهد</label>
+                        <select id="beneficiaryLibrary" required>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <label for="visitPurpose">الغرض من الزيارة</label>
+                        <select id="visitPurpose" required>
+                            <option value="inform">اطلاع</option>
+                            <option value="borrow">استعارة</option>
+                            <option value="computer">كمبيوتر</option>
+                            <option value="photocopy">تصوير</option>
+                            <option value="print">طباعة</option>
+                            <option value="study">مذاكرة</option>
+                        </select>
+                        <label for="beneficiaryType">نوع المستفيد</label>
+                        <select id="beneficiaryType" onchange="toggleStudentCode()" required>
+                            <option value="طالب">طالب</option>
+                            <option value="موظف">موظف</option>
+                            <option value="عضو هيئة التدريس">عضو هيئة التدريس</option>
+                            <option value="معاون أعضاء هيئة التدريس">معاون أعضاء هيئة التدريس</option>
+                        </select>
+                        <div id="studentCode" class="hidden">
+                            <label for="studentCodeInput">كود الطالب</label>
+                            <input type="text" id="studentCodeInput">
+                        </div>
+                        <label for="beneficiaryLevel">مستوى المستفيد</label>
+                        <select id="beneficiaryLevel" required>
+                            <option value="preparatory">إعدادي</option>
+                            <option value="level1">المستوى الأول</option>
+                            <option value="level2">المستوى الثاني</option>
+                            <option value="level3">المستوى الثالث</option>
+                            <option value="level4">المستوى الرابع</option>
+                        </select>
+                        <button type="submit">حفظ</button>
+                    </form>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>رقم</th>
+                                <th>اسم المستفيد</th>
+                                <th>رقم المستفيد</th>
+                                <th>البريد الإلكتروني</th>
+                                <th>المعهد</th>
+                                <th>الغرض من الزيارة</th>
+                                <th>نوع المستفيد</th>
+                                <th>كود الطالب</th>
+                                <th>مستوى المستفيد</th>
+                                <th>إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="beneficiariesTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Reports Section -->
+            <div class="section admin-employee-only" id="reports">
+                <h2>التقارير</h2>
+                <div class="form-container">
+                    <form id="reportForm">
+                        <label for="reportType">نوع التقرير</label>
+                        <select id="reportType" required>
+                            <option value="books">تقرير الكتب</option>
+                            <option value="borrowing">تقرير الاستعارة</option>
+                            <option value="reservations">تقرير الحجوزات</option>
+                            <option value="beneficiaries">تقرير المستفيدين</option>
+                        </select>
+                        <label for="reportLibrary">المعهد</label>
+                        <select id="reportLibrary">
+                            <option value="">جميع المعاهد</option>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <label for="reportStartDate">من تاريخ</label>
+                        <input type="date" id="reportStartDate">
+                        <label for="reportEndDate">إلى تاريخ</label>
+                        <input type="date" id="reportEndDate">
+                        <button type="button" onclick="generateReport()">إنشاء التقرير</button>
+                        <button type="button" onclick="printReport()">طباعة التقرير</button>
+                        <button type="button" onclick="exportReport()">تصدير إلى Excel</button>
+                        <button type="button" onclick="exportToPDF()">تصدير إلى PDF</button>
+                    </form>
+                </div>
+                <div class="report-table hidden" id="reportTable"></div>
+            </div>
+
+            <!-- Settings Section -->
+            <div class="section admin-only" id="settings">
+                <h2>الإعدادات</h2>
+                <div class="form-container">
+                    <h3>إعدادات النظام</h3>
+                    <form id="settingsForm">
+                        <label for="adminUsername">اسم المستخدم (المدير)</label>
+                        <input type="text" id="adminUsername" required>
+                        <label for="adminPassword">كلمة المرور</label>
+                        <input type="password" id="adminPassword" required>
+                        <label for="defaultLibrary">المعهد الافتراضي</label>
+                        <select id="defaultLibrary" required>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <button type="submit">حفظ</button>
+                    </form>
+                </div>
+                <div class="form-container">
+                    <h3>إدارة الأخبار (للأدمن فقط)</h3>
+                    <form id="newsForm">
+                        <label for="newsInput">إضافة خبر جديد</label>
+                        <input type="text" id="newsInput" required>
+                        <button type="submit">إضافة الخبر</button>
+                    </form>
+                </div>
+                <div class="form-container">
+                    <h3>إدارة الموظفين</h3>
+                    <form id="employeeForm">
+                        <input type="hidden" id="employeeEditId">
+                        <label for="employeeName">اسم الموظف</label>
+                        <input type="text" id="employeeName" required>
+                        <label for="employeeID">رقم الموظف</label>
+                        <input type="text" id="employeeID" required>
+                        <label for="employeePassword">كلمة المرور</label>
+                        <input type="password" id="employeePassword" required>
+                        <label>الصلاحيات</label>
+                        <div>
+                            <input type="checkbox" name="permissions" value="cataloging"> الفهرسة
+                            <input type="checkbox" name="permissions" value="borrowing"> الاستعارة
+                            <input type="checkbox" name="permissions" value="beneficiaries"> إدارة المستفيدين
+                            <input type="checkbox" name="permissions" value="reports"> طباعة التقارير
+                        </div>
+                        <button type="submit">حفظ</button>
+                    </form>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>رقم</th>
+                                <th>اسم الموظف</th>
+                                <th>رقم الموظف</th>
+                                <th>الصلاحيات</th>
+                                <th>إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="employeesTableBody"></tbody>
+                    </table>
+                </div>
+                <div class="form-container">
+                    <h3>نسخ احتياطي واستعادة</h3>
+                    <form>
+                        <button type="button" onclick="backupData()">نسخ احتياطي</button>
+                        <input type="file" id="restoreBackup" accept=".json">
+                        <button type="button" onclick="restoreData()">استعادة</button>
+                    </form>
+                </div>
+                <div class="form-container">
+                    <h3>تفريغ بيانات معهد</h3>
+                    <form id="clearDataForm">
+                        <label for="clearLibrary">المعهد</label>
+                        <select id="clearLibrary" required>
+                            <option value="engineering">الهندسة والتكنولوجيا</option>
+                            <option value="arts">الفنون التطبيقية</option>
+                            <option value="computer">علوم الحاسب</option>
+                            <option value="management">العلوم الإدارية</option>
+                        </select>
+                        <button type="submit">تفريغ البيانات</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="scripts.js"></script>
+</body>
+</html>
